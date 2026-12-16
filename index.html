@@ -3,7 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#ff2a4e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>eupocc messenger</title>
+<link id="pwaManifest" rel="manifest" href="">
+<link id="pwaIcon" rel="icon" href="">
+<link id="pwaAppleIcon" rel="apple-touch-icon" href="">
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   :root{
@@ -314,6 +321,50 @@
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
 <script>
+/* ═══ PWA: иконка летучей мыши + манифест прямо в HTML ═══ */
+(function setupPWA(){
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+    <defs>
+      <radialGradient id="bg" cx="50%" cy="75%" r="75%">
+        <stop offset="0%" stop-color="#3a0008"/>
+        <stop offset="60%" stop-color="#120002"/>
+        <stop offset="100%" stop-color="#000000"/>
+      </radialGradient>
+    </defs>
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <g transform="translate(6,110)">
+      <path fill="#000" stroke="#c91824" stroke-width="5" stroke-linejoin="round"
+        d="M232 96 C205 66,160 42,68 24 C90 58,85 84,24 152 C72 126,104 130,122 164 C142 140,166 144,182 184 C196 160,212 158,234 194 Z"/>
+      <path fill="#000" stroke="#c91824" stroke-width="5" stroke-linejoin="round"
+        d="M268 96 C295 66,340 42,432 24 C410 58,415 84,476 152 C428 126,396 130,378 164 C358 140,334 144,318 184 C304 160,288 158,266 194 Z"/>
+      <path fill="#000" stroke="#c91824" stroke-width="5" stroke-linejoin="round"
+        d="M238 78 L224 46 L246 72 L254 72 L276 46 L262 78 C270 112,268 162,250 214 C232 162,230 112,238 78 Z"/>
+    </g>
+  </svg>`;
+  const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  document.getElementById('pwaIcon').href = svgUrl;
+  document.getElementById('pwaAppleIcon').href = svgUrl;
+
+  const manifest = {
+    name: "eupocc messenger",
+    short_name: "eupocc",
+    start_url: location.href.split('?')[0],
+    display: "standalone",
+    background_color: "#050002",
+    theme_color: "#ff2a4e",
+    icons: [
+      { src: svgUrl, sizes: "192x192 512x512", type: "image/svg+xml", purpose: "any maskable" }
+    ]
+  };
+  document.getElementById('pwaManifest').href =
+    'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+})();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+/* ═══ FIREBASE ═══ */
 const firebaseConfig = {
   apiKey: "AIzaSyA83USK_8E0SHw9uon9NdR2RZ0AuaRhpWM",
   authDomain: "eupocc.firebaseapp.com",
@@ -328,6 +379,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 try { db.settings({ experimentalForceLongPolling: true, ignoreUndefinedProperties: true }); } catch(e){}
 
+/* ═══ ТЕМА ═══ */
 const themeBtn = document.getElementById('themeToggleBtn');
 function applyTheme(dark){
   document.body.classList.toggle('dark', dark);
@@ -348,6 +400,7 @@ themeBtn.onclick = () => applyTheme(!document.body.classList.contains('dark'));
   }
 })();
 
+/* ═══ УТИЛИТЫ ═══ */
 const $ = id => document.getElementById(id);
 const normUser = s => s.replace(/^@+/, '').trim().toLowerCase();
 const validUser = s => /^[a-z0-9_]{3,20}$/.test(s);
@@ -368,7 +421,6 @@ const ICON_TWO = `<svg viewBox="0 0 28 24"><polyline points="3 13 8 18 17 7"/><p
 function withTimeout(promise, ms, label){
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('Таймаут: ' + label)), ms))]);
 }
-
 function compressImage(file, size=260){
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -388,14 +440,28 @@ function compressImage(file, size=260){
     img.src = url;
   });
 }
+function makeBatAvatar(){
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 500 500">
+    <rect width="500" height="500" fill="#1a0005"/>
+    <g transform="translate(0,125)">
+      <path fill="#000" stroke="#ff2a4e" stroke-width="6" stroke-linejoin="round" d="M232 96 C205 66,160 42,68 24 C90 58,85 84,24 152 C72 126,104 130,122 164 C142 140,166 144,182 184 C196 160,212 158,234 194 Z"/>
+      <path fill="#000" stroke="#ff2a4e" stroke-width="6" stroke-linejoin="round" d="M268 96 C295 66,340 42,432 24 C410 58,415 84,476 152 C428 126,396 130,378 164 C358 140,334 144,318 184 C304 160,288 158,266 194 Z"/>
+      <path fill="#000" stroke="#ff2a4e" stroke-width="6" stroke-linejoin="round" d="M238 78 L224 46 L246 72 L254 72 L276 46 L262 78 C270 112,268 162,250 214 C232 162,230 112,238 78 Z"/>
+    </g>
+  </svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
 
+/* ═══ СОСТОЯНИЕ ═══ */
 let authMode = 'register';
 let regEmail = '', regPass = '', regAvatar = '', regUsername = '';
 let me = null, activeChat = null;
 let unsubMe = null, unsubChats = null, unsubMsgs = null;
 let chatDocsMap = {}, usersCache = {}, offlineOutbox = [];
+let lastMessages = [];
 let isRegistering = false, enteredOnce = false;
 
+/* ═══ РЕГИСТРАЦИЯ / ВХОД ═══ */
 $('switchAuthMode').onclick = () => {
   authMode = authMode === 'register' ? 'login' : 'register';
   $('switchAuthMode').textContent = authMode === 'register' ? 'уже есть аккаунт? войти' : 'нет аккаунта? зарегистрироваться';
@@ -466,14 +532,7 @@ $('doneProfileBtn').onclick = async () => {
     const unDoc = await withTimeout(db.collection('usernames').doc(un).get(), 15000, 'проверка ника');
     if(unDoc.exists) throw new Error('Этот юзернейм уже занят');
 
-    if(!regAvatar){
-      const c = document.createElement('canvas'); c.width = 240; c.height = 240;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#731c24'; ctx.beginPath(); ctx.arc(120,120,120,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.beginPath();
-      ctx.moveTo(120,70); ctx.lineTo(145,155); ctx.lineTo(120,138); ctx.lineTo(95,155); ctx.closePath(); ctx.fill();
-      regAvatar = c.toDataURL('image/jpeg', 0.8);
-    }
+    if(!regAvatar) regAvatar = makeBatAvatar();
 
     $('profileErr').textContent = '3/4 Занимаем ник...';
     await withTimeout(db.collection('usernames').doc(un).set({ uid }), 15000, 'запись ника');
@@ -494,6 +553,7 @@ $('doneProfileBtn').onclick = async () => {
   }
 };
 
+/* ═══ ВХОД В ПРИЛОЖЕНИЕ ═══ */
 async function enterApp(user){
   if(unsubMe) unsubMe(); if(unsubChats) unsubChats(); if(unsubMsgs) unsubMsgs();
   let doc = null;
@@ -527,8 +587,12 @@ async function enterApp(user){
     .onSnapshot(snap => {
       chatDocsMap = {};
       snap.forEach(d => {
-        chatDocsMap[d.id] = { id: d.id, ...d.data() };
-        (d.data().participants || []).forEach(pUid => {
+        const data = d.data();
+        chatDocsMap[d.id] = { id: d.id, ...data };
+        if(data.lastSender && data.lastSender !== me.uid && data.lastStatus === 'sent'){
+          d.ref.set({ lastStatus: 'delivered' }, { merge: true }).catch(()=>{});
+        }
+        (data.participants || []).forEach(pUid => {
           if(pUid !== me.uid && !usersCache[pUid]) fetchUserProfile(pUid);
         });
       });
@@ -563,6 +627,7 @@ async function fetchUserProfile(uid){
   } catch(e){}
 }
 
+/* ═══ СПИСОК ЧАТОВ ═══ */
 function renderChatList(){
   const cont = $('chatsContainer'); if(!me) return;
   const list = Object.values(chatDocsMap).filter(c => !c.saved && c.id !== me.uid + '_' + me.uid).sort((a,b) => (b.lastTime||0) - (a.lastTime||0));
@@ -577,7 +642,7 @@ function renderChatList(){
     let statusHtml = '';
     if(c.lastSender === me.uid || c.saved){
       if(c.lastStatus === 'read' || c.saved) statusHtml = `<span class="status-icon">${ICON_TWO}</span>`;
-      else if(c.lastStatus === 'delivered') statusHtml = `<span class="status-icon">${ICON_ONE}</span>`;
+      else if(c.lastStatus === 'delivered' || c.lastStatus === 'sent') statusHtml = `<span class="status-icon">${ICON_ONE}</span>`;
       else statusHtml = `<span class="status-icon">${ICON_CLOCK}</span>`;
     }
     const previewText = c.lastMessage || 'Начни общение...';
@@ -626,14 +691,16 @@ function enterChatView(){
   renderChatHeader();
   $('chatScreen').classList.remove('hidden');
   $('msgInput').value = '';
+  lastMessages = [];
   if(unsubMsgs) unsubMsgs();
   const cid = activeChat.chatId;
   unsubMsgs = db.collection('chats').doc(cid).collection('messages').orderBy('createdAt', 'asc')
     .onSnapshot(snap => {
       const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      lastMessages = msgs;
       renderMessages(msgs); markIncomingRead(msgs);
     });
-  db.collection('chats').doc(cid).set({ participants: [me.uid, activeChat.peerUid], unread: { [me.uid]: 0 } }, { merge: true }).catch(()=>{});
+  db.collection('chats').doc(cid).set({ unread: { [me.uid]: 0 } }, { merge: true }).catch(()=>{});
 }
 $('chatBackBtn').onclick = () => { $('chatScreen').classList.add('hidden'); if(unsubMsgs){ unsubMsgs(); unsubMsgs = null; } activeChat = null; };
 
@@ -646,7 +713,13 @@ function markIncomingRead(msgs){
       batch.update(ref, { delivered: true, read: true }); changed = true;
     }
   });
-  if(changed) batch.commit().catch(()=>{});
+  if(changed){
+    batch.commit().catch(()=>{});
+    const last = msgs[msgs.length-1];
+    if(last && last.from !== me.uid){
+      db.collection('chats').doc(activeChat.chatId).set({ lastStatus: 'read' }, { merge: true }).catch(()=>{});
+    }
+  }
 }
 
 function renderMessages(firestoreMsgs){
@@ -702,7 +775,7 @@ async function sendMessagePayload(payload){
   const msg = { ...payload, from: me.uid, createdAt: now, delivered: false, read: false };
   if(!navigator.onLine){
     offlineOutbox.push({ ...msg, pending: true, chatId: cid, localId: 'p_'+now+'_'+Math.random() });
-    saveOutbox(); return;
+    saveOutbox(); renderMessages(lastMessages); return;
   }
   await commitMessageToFirestore(cid, msg, payload);
 }
@@ -711,10 +784,11 @@ async function commitMessageToFirestore(cid, msg, payload){
   const now = msg.createdAt;
   const preview = payload.type === 'voice' ? '🎙 Голосовое сообщение' : payload.type === 'circle' ? '📹 Кружок' : payload.text;
   const peerUid = activeChat.peerUid;
+  const unreadUpdate = activeChat.saved ? { [me.uid]: 0 } : { [peerUid]: firebase.firestore.FieldValue.increment(1) };
   await db.collection('chats').doc(cid).set({
     participants: [me.uid, peerUid], lastMessage: preview, lastTime: now,
     lastSender: me.uid, lastStatus: 'sent',
-    unread: { [peerUid]: firebase.firestore.FieldValue.increment(1) }
+    unread: unreadUpdate
   }, { merge: true });
   await db.collection('chats').doc(cid).collection('messages').add(msg);
 }
@@ -748,9 +822,11 @@ async function flushOutboxIfOnline(){
       await db.collection('chats').doc(chatId).collection('messages').add(msg);
     } catch(e){ console.warn(e); }
   }
+  if(activeChat) renderMessages(lastMessages);
 }
 window.addEventListener('online', () => flushOutboxIfOnline());
 
+/* ═══ ПОИСК ПО ЮЗЕРНЕЙМУ ═══ */
 $('loupeBtn').onclick = () => {
   const sb = $('searchBar');
   sb.classList.toggle('hidden');
@@ -777,6 +853,7 @@ $('searchInput').oninput = async e => {
   } catch(err){ resEl.innerHTML = `<div style="padding:14px;color:#d81b2a">Ошибка поиска</div>`; }
 };
 
+/* ═══ НАСТРОЙКИ ═══ */
 $('menuFab').onclick = () => {
   if(!me) return;
   $('setMsg').textContent = '';
@@ -831,6 +908,7 @@ $('savePassBtn').onclick = async () => {
 function showSetMsg(text, ok){ const el = $('setMsg'); el.textContent = text; el.className = 'set-msg ' + (ok ? 'ok' : 'err'); }
 $('logoutBtn').onclick = async () => { $('settingsModal').classList.add('hidden'); await auth.signOut(); location.reload(); };
 
+/* ═══ ГОЛОСОВЫЕ ═══ */
 let recorder = null, recChunks = [], recStream = null, recStart = 0, recCancelled = false;
 $('voiceBtn').onclick = async () => {
   if(!activeChat) return;
@@ -860,6 +938,7 @@ $('voiceBtn').onclick = async () => {
 $('recStopBtn').onclick = () => { recCancelled = false; if(recorder?.state === 'recording') recorder.stop(); };
 $('recCancelBtn').onclick = () => { recCancelled = true; if(recorder?.state === 'recording') recorder.stop(); };
 
+/* ═══ КРУЖКИ ═══ */
 let circleStream = null, circleRec = null, circleChunks = [], circleStart = 0, circleInt = null, circleIsRec = false;
 $('circleBtn').onclick = async () => {
   if(!activeChat) return;
