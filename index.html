@@ -122,13 +122,26 @@
   .msg-row{display:flex;flex-direction:column;max-width:82%}
   .msg-row.out{align-self:flex-end;align-items:flex-end}
   .msg-row.in{align-self:flex-start;align-items:flex-start}
-  .msg-bubble{padding:9px 13px;border-radius:16px;font-size:15px;line-height:1.38;word-wrap:break-word;position:relative}
+  .msg-bubble{padding:9px 13px;border-radius:16px;font-size:15px;line-height:1.38;word-wrap:break-word;position:relative;user-select:none;-webkit-user-select:none}
   .msg-row.in .msg-bubble{background:var(--bubble-in);color:var(--text);border:2px solid var(--line);border-bottom-left-radius:4px}
   .msg-row.out .msg-bubble{background:var(--bubble-out);color:var(--bubble-out-text);border:none;border-bottom-right-radius:4px;box-shadow:var(--shadow)}
   .msg-meta{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;margin-top:3px;opacity:.78}
   .msg-row.in .msg-meta{color:var(--sub)}
   .msg-row.out .msg-meta{color:#fff;opacity:.88}
   .msg-meta svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+  /* Реакции под сообщением */
+  .reactions-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;justify-content:flex-end}
+  .msg-row.in .reactions-row{justify-content:flex-start}
+  .reaction-pill{
+    background:var(--panel);border:1.5px solid var(--line);color:var(--text);
+    border-radius:12px;padding:2px 7px;font-size:13px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:3px;font-family:inherit;
+    transition:transform .1s,background .2s;
+  }
+  .reaction-pill:active{transform:scale(.93)}
+  .reaction-pill.active{background:rgba(255,42,78,.25);border-color:var(--accent-bright);color:var(--text)}
+  body:not(.dark) .reaction-pill.active{background:rgba(181,30,40,.16);color:#731c24}
 
   .voice-box{display:flex;align-items:center;gap:10px;min-width:190px;padding:2px 0}
   .voice-play{width:36px;height:36px;border-radius:50%;border:2px solid currentColor;background:transparent;color:inherit;font-size:15px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center}
@@ -171,6 +184,23 @@
   .avatar-preview-row{display:flex;align-items:center;gap:14px;margin-bottom:14px}
   .avatar-preview-row .avatar-circle{width:64px;height:64px;font-size:26px}
   #circlePreview{width:220px;height:220px;border-radius:50%;object-fit:cover;border:4px solid var(--line);background:#000;transform:scaleX(-1);display:block;margin:0 auto 10px}
+
+  /* Меню действий сообщения */
+  .msg-action-preview{
+    font-size:14px;color:var(--sub);max-height:76px;overflow:hidden;
+    background:rgba(255,255,255,.05);border:1.5px solid var(--line);
+    border-radius:10px;padding:8px 10px;margin-bottom:10px;word-break:break-word;
+    text-align:center;
+  }
+  .reaction-picker{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:8px 0 14px}
+  .reaction-picker button{
+    width:44px;height:44px;border-radius:50%;border:2px solid var(--line);
+    background:transparent;font-size:22px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .12s,background .2s;
+  }
+  .reaction-picker button:active{transform:scale(1.18);background:rgba(255,42,78,.15)}
+
   @media(max-width:420px){.auth-title,.done-btn{font-size:28px}.input-box{height:58px;font-size:18px}.hint-text{font-size:17px}}
 </style>
 </head>
@@ -317,6 +347,18 @@
   </div>
 </div>
 
+<!-- Меню действий сообщения (реакции + удаление) -->
+<div class="modal-backdrop hidden" id="msgActionModal">
+  <div class="modal-card" style="max-width:360px;text-align:center">
+    <h3>сообщение</h3>
+    <div class="msg-action-preview" id="msgActionPreview"></div>
+    <div class="reaction-picker" id="reactionPicker"></div>
+    <button class="set-btn" id="msgDeleteMeBtn" type="button">удалить у себя</button>
+    <button class="set-btn danger hidden" id="msgDeleteAllBtn" type="button">удалить у всех</button>
+    <button class="set-btn" id="msgActionCancelBtn" type="button">отмена</button>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
@@ -417,6 +459,7 @@ const chatIdOf = (u1,u2) => [u1,u2].sort().join('_');
 const ICON_CLOCK = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>`;
 const ICON_ONE = `<svg viewBox="0 0 24 24"><polyline points="5 13 10 18 20 6"/></svg>`;
 const ICON_TWO = `<svg viewBox="0 0 28 24"><polyline points="3 13 8 18 17 7"/><polyline points="11 14 15 18 25 6"/></svg>`;
+const QUICK_REACTIONS = ['👍','❤️','🔥','😂','😮','😢','👾','🦇'];
 
 function withTimeout(promise, ms, label){
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('Таймаут: ' + label)), ms))]);
@@ -459,7 +502,9 @@ let me = null, activeChat = null;
 let unsubMe = null, unsubChats = null, unsubMsgs = null;
 let chatDocsMap = {}, usersCache = {}, offlineOutbox = [];
 let lastMessages = [];
+let renderedMessages = [];
 let isRegistering = false, enteredOnce = false;
+let actionMsgId = null, actionChatId = null;
 
 /* ═══ РЕГИСТРАЦИЯ / ВХОД ═══ */
 $('switchAuthMode').onclick = () => {
@@ -692,6 +737,7 @@ function enterChatView(){
   $('chatScreen').classList.remove('hidden');
   $('msgInput').value = '';
   lastMessages = [];
+  renderedMessages = [];
   if(unsubMsgs) unsubMsgs();
   const cid = activeChat.chatId;
   unsubMsgs = db.collection('chats').doc(cid).collection('messages').orderBy('createdAt', 'asc')
@@ -722,57 +768,254 @@ function markIncomingRead(msgs){
   }
 }
 
+/* ═══ РЕНДЕР СООБЩЕНИЙ + РЕАКЦИИ + УДАЛЕНИЕ ═══ */
 function renderMessages(firestoreMsgs){
   const box = $('messagesBox');
   const pending = offlineOutbox.filter(m => m.chatId === activeChat.chatId);
-  const all = [...firestoreMsgs, ...pending];
+
+  // Скрываем удалённые "у себя" и pending-дубли
+  const visibleFirestore = firestoreMsgs.filter(m => {
+    if(m.deletedFor && Array.isArray(m.deletedFor) && m.deletedFor.includes(me.uid)) return false;
+    if(m.deletedForAll) return false;
+    return true;
+  });
+
+  const all = [...visibleFirestore, ...pending];
+  renderedMessages = all;
+
   if(all.length === 0){
     box.innerHTML = `<div style="text-align:center;color:var(--sub);font-size:14px;margin-top:30px">Напиши первое сообщение 👋</div>`;
     return;
   }
+
   box.innerHTML = all.map(m => {
     const isOut = m.from === me.uid;
     const cls = isOut ? 'out' : 'in';
     const time = fmtTime(m.createdAt);
     let content = '', status = '';
+
     if(m.type === 'voice'){
       content = `<div class="voice-box" data-audio="${esc(m.url)}" data-dur="${m.duration||0}"><button class="voice-play" type="button">▶</button><div class="voice-wave">${[8,16,12,20,10,18,14,9,17,11,15,7].map(h=>`<i style="height:${h}px"></i>`).join('')}</div><span class="voice-dur">${fmtDur(m.duration)}</span></div>`;
     } else if(m.type === 'circle'){
       content = `<div class="circle-box"><video src="${esc(m.url)}" playsinline loop preload="metadata"></video><div class="c-play">▶</div></div>`;
-    } else { content = esc(m.text); }
+    } else {
+      content = esc(m.text);
+    }
+
     if(isOut){
       if(m.pending || m.status === 'pending') status = `<span class="status-icon">${ICON_CLOCK}</span>`;
       else if(m.read || activeChat.saved) status = `<span class="status-icon">${ICON_TWO}</span>`;
       else if(m.delivered) status = `<span class="status-icon">${ICON_ONE}</span>`;
       else status = `<span class="status-icon">${ICON_ONE}</span>`;
     }
-    return `<div class="msg-row ${cls}"><div class="msg-bubble">${content}<div class="msg-meta">${time} ${status}</div></div></div>`;
+
+    // Реакции
+    const reactions = m.reactions || {};
+    const reactionKeys = Object.keys(reactions).filter(k => Array.isArray(reactions[k]) && reactions[k].length > 0);
+    let reactionsHtml = '';
+    if(reactionKeys.length){
+      reactionsHtml = `<div class="reactions-row">${reactionKeys.map(emoji => {
+        const users = reactions[emoji] || [];
+        const mine = users.includes(me.uid);
+        return `<button class="reaction-pill ${mine ? 'active' : ''}" type="button" data-emoji="${esc(emoji)}" data-msg-id="${esc(m.id||'')}">${esc(emoji)} ${users.length}</button>`;
+      }).join('')}</div>`;
+    }
+
+    const msgId = m.id || m.localId || '';
+    return `
+      <div class="msg-row ${cls}" data-msg-id="${esc(msgId)}" data-from="${esc(m.from||'')}">
+        <div class="msg-bubble">${content}<div class="msg-meta">${time} ${status}</div></div>
+        ${reactionsHtml}
+      </div>`;
   }).join('');
 
+  // Голосовые плееры
   box.querySelectorAll('.voice-box').forEach(el => {
     const btn = el.querySelector('.voice-play'), wave = el.querySelector('.voice-wave'), durEl = el.querySelector('.voice-dur');
     const audio = new Audio(el.dataset.audio); let playing = false;
-    btn.onclick = () => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
       if(playing){ audio.pause(); btn.textContent='▶'; wave.classList.remove('playing'); playing=false; }
       else { audio.play().catch(()=>{}); btn.textContent='⏸'; wave.classList.add('playing'); playing=true; }
     };
     audio.onended = () => { btn.textContent='▶'; wave.classList.remove('playing'); playing=false; durEl.textContent = fmtDur(el.dataset.dur); };
   });
+
+  // Кружки
   box.querySelectorAll('.circle-box').forEach(el => {
     const video = el.querySelector('video');
-    el.onclick = () => {
+    el.onclick = (ev) => {
+      ev.stopPropagation();
       if(video.paused){ video.muted = false; video.play().catch(()=>{}); el.classList.add('playing'); }
       else { video.pause(); el.classList.remove('playing'); }
     };
     video.onended = () => el.classList.remove('playing');
   });
+
+  // Клик по пилюле реакции — переключить
+  box.querySelectorAll('.reaction-pill').forEach(btn => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      const msgId = btn.dataset.msgId;
+      const emoji = btn.dataset.emoji;
+      if(msgId) toggleReaction(activeChat.chatId, msgId, emoji);
+    };
+  });
+
+  // Долгий тап / двойной клик / правый клик по сообщению — меню действий
+  box.querySelectorAll('.msg-row').forEach(row => {
+    const msgId = row.dataset.msgId;
+    if(!msgId || msgId.startsWith('p_')) return;
+
+    let pressTimer = null;
+    const startPress = (ev) => {
+      if(ev.target.closest('button, video, audio')) return;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        openMessageActionMenu(msgId);
+        if(navigator.vibrate) navigator.vibrate(30);
+      }, 520);
+    };
+    const cancelPress = () => { clearTimeout(pressTimer); };
+
+    row.addEventListener('touchstart', startPress, { passive: true });
+    row.addEventListener('touchend', cancelPress);
+    row.addEventListener('touchmove', cancelPress);
+    row.addEventListener('touchcancel', cancelPress);
+    row.addEventListener('contextmenu', (ev) => {
+      if(ev.target.closest('button, video, audio')) return;
+      ev.preventDefault();
+      openMessageActionMenu(msgId);
+    });
+    row.addEventListener('dblclick', (ev) => {
+      if(ev.target.closest('button, video, audio')) return;
+      openMessageActionMenu(msgId);
+    });
+  });
+
   box.scrollTop = box.scrollHeight;
 }
 
+/* ═══ МЕНЮ ДЕЙСТВИЙ СООБЩЕНИЯ ═══ */
+function openMessageActionMenu(msgId){
+  if(!activeChat || !msgId) return;
+  const msg = renderedMessages.find(m => m.id === msgId);
+  if(!msg) return;
+
+  actionMsgId = msgId;
+  actionChatId = activeChat.chatId;
+
+  let preview = '';
+  if(msg.type === 'voice') preview = '🎙 Голосовое сообщение';
+  else if(msg.type === 'circle') preview = '📹 Кружок';
+  else preview = msg.text || '';
+
+  $('msgActionPreview').textContent = preview.length > 140 ? preview.slice(0, 140) + '…' : preview;
+
+  const picker = $('reactionPicker');
+  picker.innerHTML = QUICK_REACTIONS.map(emoji =>
+    `<button type="button" data-emoji="${emoji}">${emoji}</button>`
+  ).join('');
+
+  picker.querySelectorAll('button').forEach(b => {
+    b.onclick = async () => {
+      await toggleReaction(actionChatId, actionMsgId, b.dataset.emoji);
+      closeMsgActionMenu();
+    };
+  });
+
+  const canDeleteAll = (msg.from === me.uid) || activeChat.saved;
+  $('msgDeleteAllBtn').classList.toggle('hidden', !canDeleteAll);
+
+  $('msgActionModal').classList.remove('hidden');
+}
+function closeMsgActionMenu(){
+  $('msgActionModal').classList.add('hidden');
+  actionMsgId = null; actionChatId = null;
+}
+$('msgActionCancelBtn').onclick = closeMsgActionMenu;
+$('msgActionModal').onclick = e => { if(e.target === $('msgActionModal')) closeMsgActionMenu(); };
+
+/* ═══ РЕАКЦИИ (TOGGLE) ═══ */
+async function toggleReaction(cid, msgId, emoji){
+  if(!me) return;
+  const ref = db.collection('chats').doc(cid).collection('messages').doc(msgId);
+  try {
+    await db.runTransaction(async tx => {
+      const doc = await tx.get(ref);
+      if(!doc.exists) return;
+      const data = doc.data();
+      const reactions = { ...(data.reactions || {}) };
+      const list = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+      const idx = list.indexOf(me.uid);
+      if(idx >= 0) {
+        list.splice(idx, 1);
+        if(list.length === 0) delete reactions[emoji];
+        else reactions[emoji] = list;
+      } else {
+        reactions[emoji] = [...list, me.uid];
+      }
+      tx.update(ref, { reactions });
+    });
+  } catch(e){
+    console.warn('reaction error', e);
+  }
+}
+
+/* ═══ УДАЛЕНИЕ СООБЩЕНИЙ ═══ */
+$('msgDeleteMeBtn').onclick = async () => {
+  if(!actionMsgId || !actionChatId) return;
+  const msgId = actionMsgId, cid = actionChatId;
+  closeMsgActionMenu();
+
+  if(msgId.startsWith('p_')){
+    offlineOutbox = offlineOutbox.filter(m => m.localId !== msgId);
+    saveOutbox();
+    renderMessages(lastMessages);
+    return;
+  }
+
+  try {
+    await db.collection('chats').doc(cid).collection('messages').doc(msgId).update({
+      deletedFor: firebase.firestore.FieldValue.arrayUnion(me.uid)
+    });
+  } catch(e){
+    alert('Не удалось удалить: ' + e.message);
+  }
+};
+
+$('msgDeleteAllBtn').onclick = async () => {
+  if(!actionMsgId || !actionChatId) return;
+  const msgId = actionMsgId, cid = actionChatId;
+  const msg = renderedMessages.find(m => m.id === msgId);
+
+  if(!msg || (msg.from !== me.uid && !activeChat.saved)) return;
+  closeMsgActionMenu();
+
+  try {
+    await db.collection('chats').doc(cid).collection('messages').doc(msgId).delete();
+
+    // Если удалили последнее сообщение — обновим превью чата
+    const chatSnap = await db.collection('chats').doc(cid).get();
+    if(chatSnap.exists){
+      const cd = chatSnap.data();
+      if(cd.lastTime === msg.createdAt){
+        await db.collection('chats').doc(cid).set({
+          lastMessage: 'Сообщение удалено',
+          lastStatus: 'read'
+        }, { merge: true }).catch(()=>{});
+      }
+    }
+  } catch(e){
+    alert('Не удалось удалить у всех: ' + e.message);
+  }
+};
+
+/* ═══ ОТПРАВКА ═══ */
 async function sendMessagePayload(payload){
   if(!activeChat || !me) return;
   const cid = activeChat.chatId, now = Date.now();
-  const msg = { ...payload, from: me.uid, createdAt: now, delivered: false, read: false };
+  const msg = { ...payload, from: me.uid, createdAt: now, delivered: false, read: false, reactions: {} };
   if(!navigator.onLine){
     offlineOutbox.push({ ...msg, pending: true, chatId: cid, localId: 'p_'+now+'_'+Math.random() });
     saveOutbox(); renderMessages(lastMessages); return;
@@ -826,7 +1069,7 @@ async function flushOutboxIfOnline(){
 }
 window.addEventListener('online', () => flushOutboxIfOnline());
 
-/* ═══ ПОИСК ПО ЮЗЕРНЕЙМУ ═══ */
+/* ═══ ПОИСК ═══ */
 $('loupeBtn').onclick = () => {
   const sb = $('searchBar');
   sb.classList.toggle('hidden');
@@ -984,4 +1227,4 @@ $('circleActionBtn').onclick = () => {
 };
 </script>
 </body>
-</html>
+ </html>
