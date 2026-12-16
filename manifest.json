@@ -1,0 +1,16 @@
+{
+  "name": "eupocc messenger",
+  "short_name": "eupocc",
+  "start_url": "/eupocc/",
+  "display": "standalone",
+  "background_color": "#050002",
+  "theme_color": "#ff2a4e",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
